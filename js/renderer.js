@@ -456,6 +456,18 @@
         ctx.lineTo(t.x, t.y + r * 0.8);
         ctx.stroke();
 
+        // Point value badge below target
+        if (t.points) {
+          ctx.fillStyle = "rgba(8, 14, 28, 0.8)";
+          this._roundRect(ctx, t.x - 24, t.y + r + 10, 48, 16, 4);
+          ctx.fill();
+          ctx.fillStyle = color;
+          ctx.font = '700 11px "Cascadia Code", Consolas, monospace';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(`+${t.points}`, t.x, t.y + r + 18);
+        }
+
         ctx.restore();
       }
     }
