@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEWTON BALL – MOMENTUM MASTER | G0403</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="stylesheet" href="style.css" />
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/physics.js"></script>
+  <script defer src="js/collision.js"></script>
+  <script defer src="js/particles.js"></script>
+  <script defer src="js/levels.js"></script>
+  <script defer src="js/renderer.js"></script>
+  <script defer src="js/controls.js"></script>
+  <script defer src="js/ui.js"></script>
+  <script defer src="js/game.js"></script>
+  <script defer src="js/main.js"></script>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Subtle Ambient Laboratory Grid -->
+    <div class="lab-ambient-bg" aria-hidden="true"></div>
+
+    <!-- MAIN MENU SCREEN -->
+    <section id="screen-menu" class="screen active" aria-label="Main Menu">
+      <div class="menu-panel glass-panel">
+        <div class="badge-row">
+          <span class="lab-badge">G0403 // COMPETITION EDITION</span>
+          <span class="lab-badge accent">PHYSICS LAB v2.0</span>
+        </div>
+
+        <div class="logo-lockup">
+          <img src="assets/logo.svg" alt="Newton Ball Momentum Master Emblem" class="hero-logo" />
+          <div class="title-block">
+            <h1 class="game-title">NEWTON BALL</h1>
+            <p class="game-subtitle">MOMENTUM MASTER</p>
+          </div>
+        </div>
+
+        <p class="menu-tagline">
+          Calibrate trajectory, master elastic collisions, and harness kinetic momentum across the precision laboratory.
+        </p>
+
+        <nav class="menu-actions" aria-label="Primary Navigation">
+          <button id="btn-play" class="btn btn-primary btn-lg" data-sound="click">
+            <span class="btn-icon">&#9654;</span>
+            <span>PLAY GAME</span>
+          </button>
+          <div class="menu-grid">
+            <button id="btn-levels" class="btn btn-secondary" data-sound="click">
+              <span>LEVEL SELECTION</span>
+            </button>
+            <button id="btn-howto" class="btn btn-secondary" data-sound="click">
+              <span>HOW TO PLAY</span>
+            </button>
+            <button id="btn-settings" class="btn btn-secondary" data-sound="click">
+              <span>SETTINGS</span>
+            </button>
+            <button id="btn-credits" class="btn btn-secondary" data-sound="click">
+              <span>CREDITS</span>
+            </button>
+          </div>
+        </nav>
+
+        <div class="menu-footer-stats">
+          <div class="stat-pill">
+            <span class="stat-label">TOTAL BEST SCORE</span>
+            <span id="menu-best-score" class="stat-value">0</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-label">ENGINE</span>
+            <span class="stat-value">SUBSTEP RIGID-BODY</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LEVEL SELECTION SCREEN -->
+    <section id="screen-levels" class="screen" aria-label="Level Selection">
+      <div class="modal-panel glass-panel wide-panel">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow">LABORATORY SECTORS</span>
+            <h2>LEVEL SELECTION</h2>
+          </div>
+          <button class="btn btn-ghost btn-back" data-target="menu" data-sound="click">&larr; BACK</button>
+        </div>
+
+        <div id="level-cards-container" class="level-cards-grid">
+          <!-- Populated dynamically by ui.js -->
+        </div>
+      </div>
+    </section>
+
+    <!-- HOW TO PLAY SCREEN -->
+    <section id="screen-howto" class="screen" aria-label="How To Play">
+      <div class="modal-panel glass-panel wide-panel">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow">TRAINING MANUAL</span>
+            <h2>HOW TO PLAY</h2>
+          </div>
+          <button class="btn btn-ghost btn-back" data-target="menu" data-sound="click">&larr; BACK</button>
+        </div>
+
+        <div class="howto-grid">
+          <article class="info-card">
+            <h3>1. AIM &amp; LAUNCH</h3>
+            <p>Click and drag anywhere near the launch chamber to pull back (or direct-aim if toggled in Settings). Drag distance sets launch velocity; release to fire.</p>
+            <ul class="key-list">
+              <li><kbd>Mouse Drag</kbd> Aim &amp; Set Power</li>
+              <li><kbd>Arrow Keys / WASD</kbd> Fine-tune Angle &amp; Power</li>
+              <li><kbd>Space</kbd> Launch Ball</li>
+            </ul>
+          </article>
+
+          <article class="info-card">
+            <h3>2. PHYSICS &amp; MOMENTUM</h3>
+            <p>The Newton Ball obeys gravity, air damping, surface friction, and elastic collision impulse (<span class="formula">J = -(1+e) v<sub>rel</sub>&middot;n</span>).</p>
+            <ul class="key-list">
+              <li><strong>Static Bumpers:</strong> Clean ricochets for bank shots.</li>
+              <li><strong>Moving Obstacles:</strong> Transfer their momentum to the ball.</li>
+              <li><strong>Dynamic Hazards:</strong> Disrupt velocity &amp; consume shield/launch energy.</li>
+            </ul>
+          </article>
+
+          <article class="info-card">
+            <h3>3. SCORING &amp; CONTROLS</h3>
+            <p>Destroy all resonance targets before running out of launches or time. Bank shots off obstacles award combo bonuses!</p>
+            <ul class="key-list">
+              <li><kbd>R</kbd> Instant Level Restart</li>
+              <li><kbd>Esc</kbd> Pause / Resume</li>
+              <li><kbd>Right Click</kbd> Cancel Active Drag</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SETTINGS SCREEN -->
+    <section id="screen-settings" class="screen" aria-label="Settings">
+      <div class="modal-panel glass-panel">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow">SYSTEM CALIBRATION</span>
+            <h2>SETTINGS</h2>
+          </div>
+          <button class="btn btn-ghost btn-back" data-target="menu" data-sound="click">&larr; BACK</button>
+        </div>
+
+        <div class="settings-list">
+          <div class="setting-row">
+            <div class="setting-info">
+              <label for="setting-volume">Master Volume</label>
+              <span>Adjust synthesized laboratory sound effects</span>
+            </div>
+            <div class="setting-control range-wrap">
+              <input id="setting-volume" type="range" min="0" max="100" value="75" />
+              <span id="setting-volume-val" class="range-val">75%</span>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <label for="setting-sfx">Sound Effects</label>
+              <span>Enable Web Audio kinetic impacts &amp; UI chimes</span>
+            </div>
+            <div class="setting-control">
+              <input id="setting-sfx" type="checkbox" class="toggle-switch" checked />
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <label for="setting-trajectory">Trajectory Preview</label>
+              <span>Show predictive physics arc &amp; first bounce vector</span>
+            </div>
+            <div class="setting-control">
+              <input id="setting-trajectory" type="checkbox" class="toggle-switch" checked />
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <label for="setting-shake">Impact Screen Shake</label>
+              <span>Subtle kinetic camera impulse on high-speed hits</span>
+            </div>
+            <div class="setting-control">
+              <input id="setting-shake" type="checkbox" class="toggle-switch" checked />
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <label for="setting-aim-mode">Aiming Control Mode</label>
+              <span>Pull-back slingshot or direct forward pointer</span>
+            </div>
+            <div class="setting-control">
+              <select id="setting-aim-mode" class="lab-select">
+                <option value="slingshot">Pull-Back (Slingshot)</option>
+                <option value="direct">Direct Vector</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-footer">
+          <button id="btn-reset-scores" class="btn btn-danger-outline" data-sound="click">RESET SAVED SCORES</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- CREDITS SCREEN -->
+    <section id="screen-credits" class="screen" aria-label="Credits">
+      <div class="modal-panel glass-panel">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow">LABORATORY DOSSIER</span>
+            <h2>CREDITS</h2>
+          </div>
+          <button class="btn btn-ghost btn-back" data-target="menu" data-sound="click">&larr; BACK</button>
+        </div>
+
+        <div class="credits-content">
+          <div class="credits-hero">
+            <img src="assets/logo.svg" alt="Newton Ball Logo" class="credits-logo" />
+            <div>
+              <h3>NEWTON BALL – MOMENTUM MASTER</h3>
+              <p>G0403 Competition Edition</p>
+            </div>
+          </div>
+          <div class="credits-grid">
+            <div class="credit-item">
+              <span class="credit-role">GAME ARCHITECTURE &amp; PHYSICS</span>
+              <span class="credit-detail">2D Substepped Rigid-Body &amp; Impulse Engine</span>
+            </div>
+            <div class="credit-item">
+              <span class="credit-role">VISUALS &amp; RENDERING</span>
+              <span class="credit-detail">HTML5 Canvas 2D + Procedural Particle System</span>
+            </div>
+            <div class="credit-item">
+              <span class="credit-role">AUDIO SYNTHESIS</span>
+              <span class="credit-detail">Real-Time Web Audio API Sound Engine</span>
+            </div>
+            <div class="credit-item">
+              <span class="credit-role">BUILT WITH</span>
+              <span class="credit-detail">HTML5 Canvas, CSS3 &amp; Modular Vanilla JavaScript</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- GAMEPLAY SCREEN -->
+    <section id="screen-game" class="screen game-screen" aria-label="Game Arena">
+      <header class="hud-bar glass-bar">
+        <div class="hud-group">
+          <div class="hud-cell">
+            <span class="hud-label">SECTOR</span>
+            <span id="hud-level" class="hud-val accent-cyan">LVL 1</span>
+          </div>
+          <div class="hud-cell">
+            <span class="hud-label">SCORE</span>
+            <span id="hud-score" class="hud-val">0</span>
+          </div>
+          <div class="hud-cell">
+            <span class="hud-label">BEST</span>
+            <span id="hud-best" class="hud-val accent-gold">0</span>
+          </div>
+        </div>
+
+        <div class="hud-group hud-center">
+          <div class="hud-cell">
+            <span class="hud-label">TIMER</span>
+            <span id="hud-timer" class="hud-val mono">01:30</span>
+          </div>
+          <div class="hud-cell">
+            <span class="hud-label">TARGETS</span>
+            <span id="hud-targets" class="hud-val accent-emerald">1 / 1</span>
+          </div>
+          <div class="hud-cell">
+            <span class="hud-label">LAUNCHES</span>
+            <span id="hud-launches" class="hud-val">0 / 8</span>
+          </div>
+        </div>
+
+        <div class="hud-actions">
+          <button id="btn-hud-mute" class="btn-icon-only" title="Toggle Sound" data-sound="click" aria-label="Toggle Sound">
+            <span id="hud-mute-icon">&#128266;</span>
+          </button>
+          <button id="btn-hud-restart" class="btn btn-sm btn-ghost" title="Restart (R)" data-sound="click">RESTART</button>
+          <button id="btn-hud-pause" class="btn btn-sm btn-secondary" title="Pause (ESC)" data-sound="click">PAUSE</button>
+        </div>
+      </header>
+
+      <div id="canvas-stage" class="canvas-stage">
+        <canvas id="game-canvas" width="1200" height="700"></canvas>
+
+        <!-- Dynamic Step / Objective Banner -->
+        <div id="step-banner" class="step-banner hidden" role="status" aria-live="polite">
+          <span id="step-badge" class="step-badge">STEP 1 / 2</span>
+          <span id="step-text" class="step-text">Aim and launch into the resonance target!</span>
+        </div>
+
+        <!-- Physics Telemetry Pill -->
+        <div id="telemetry-pill" class="telemetry-pill">
+          <span>|v|: <strong id="tel-speed">0</strong> px/s</span>
+          <span>|p|: <strong id="tel-momentum">0</strong> kg&middot;px/s</span>
+        </div>
+
+        <!-- OVERLAY: PAUSED -->
+        <div id="overlay-pause" class="game-overlay hidden" role="dialog" aria-label="Paused">
+          <div class="overlay-card glass-panel">
+            <span class="eyebrow">SIMULATION HALTED</span>
+            <h2>PAUSED</h2>
+            <p class="overlay-desc">Press <kbd>ESC</kbd> or click Resume to continue.</p>
+            <div class="overlay-buttons">
+              <button id="btn-resume" class="btn btn-primary" data-sound="click">RESUME</button>
+              <button id="btn-pause-restart" class="btn btn-secondary" data-sound="click">RESTART LEVEL</button>
+              <button id="btn-pause-menu" class="btn btn-ghost" data-sound="click">MAIN MENU</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- OVERLAY: LEVEL COMPLETED -->
+        <div id="overlay-level-complete" class="game-overlay hidden" role="dialog" aria-label="Level Completed">
+          <div class="overlay-card glass-panel">
+            <span class="eyebrow accent-emerald">TARGETS NEUTRALIZED</span>
+            <h2>LEVEL COMPLETED</h2>
+            <div id="lc-stats" class="result-stats"></div>
+            <div class="overlay-buttons">
+              <button id="btn-next-level" class="btn btn-primary" data-sound="click">NEXT LEVEL &rarr;</button>
+              <button id="btn-lc-restart" class="btn btn-secondary" data-sound="click">REPLAY LEVEL</button>
+              <button id="btn-lc-menu" class="btn btn-ghost" data-sound="click">MAIN MENU</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- OVERLAY: GAME COMPLETED -->
+        <div id="overlay-game-complete" class="game-overlay hidden" role="dialog" aria-label="Game Completed">
+          <div class="overlay-card glass-panel victory-card">
+            <span class="eyebrow accent-gold">ALL SECTORS MASTERED</span>
+            <h2>MOMENTUM MASTER!</h2>
+            <p class="overlay-desc">You conquered every collision trial in the G0403 Physics Laboratory.</p>
+            <div id="gc-stats" class="result-stats"></div>
+            <div class="overlay-buttons">
+              <button id="btn-gc-replay" class="btn btn-primary" data-sound="click">PLAY AGAIN</button>
+              <button id="btn-gc-levels" class="btn btn-secondary" data-sound="click">LEVEL SELECT</button>
+              <button id="btn-gc-menu" class="btn btn-ghost" data-sound="click">MAIN MENU</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- OVERLAY: GAME OVER -->
+        <div id="overlay-game-over" class="game-overlay hidden" role="dialog" aria-label="Game Over">
+          <div class="overlay-card glass-panel danger-card">
+            <span class="eyebrow accent-red">EXPERIMENT FAILED</span>
+            <h2>GAME OVER</h2>
+            <p id="go-reason" class="overlay-desc">Out of launches before clearing all targets.</p>
+            <div id="go-stats" class="result-stats"></div>
+            <div class="overlay-buttons">
+              <button id="btn-go-retry" class="btn btn-primary" data-sound="click">RETRY LEVEL (R)</button>
+              <button id="btn-go-levels" class="btn btn-secondary" data-sound="click">LEVEL SELECT</button>
+              <button id="btn-go-menu" class="btn btn-ghost" data-sound="click">MAIN MENU</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="controls-bar">
+        <span><kbd>Click &amp; Drag</kbd> Aim &amp; Power</span>
+        <span><kbd>Arrows / WASD</kbd> Fine Aim</span>
+        <span><kbd>Space</kbd> Launch</span>
+        <span><kbd>R</kbd> Restart</span>
+        <span><kbd>Esc</kbd> Pause</span>
+      </footer>
+    </section>
+  </div>
+</body>
+</html>
