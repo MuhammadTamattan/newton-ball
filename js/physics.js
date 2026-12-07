@@ -182,7 +182,286 @@
     }
   }
 
+  class PhysicsWorld {
+    constructor() {
+      this.config = PhysicsConfig;
+    }
+
+    updateDynamicEntities(dt, levelState) {
+      if (!levelState) return;
+      const t = (levelState.elapsedSimTime = (levelState.elapsedSimTime || 0) + dt);
+
+      const updateEntity = (ent) => {
+        if (!ent.motion) {
+          ent.vx = 0;
+          ent.vy = 0;
+          return;
+        }
+        const m = ent.motion;
+        const prevX = ent.x;
+        const prevY = ent.y;
+        const phase = m.phase || 0;
+
+        if (m.type === "linear") {
+          const omega = m.speed || 1.5;
+          const s = Math.sin(t * omega + phase);
+          ent.x = m.originX + s * (m.ampX || 0);
+          ent.y = m.originY + s * (m.ampY || 0);
+        } else if (m.type === "orbit") {
+          const omega = m.speed || 1.8;
+          const a = t * omega + phase;
+          ent.x = m.originX + Math.cos(a) * (m.radiusX || 80);
+          ent.y = m.originY + Math.sin(a) * (m.radiusY || 80);
+        } else if (m.type === "pendulum") {
+          const omega = m.speed || 2.0;
+          const swing = Math.sin(t * omega + phase);
+          ent.angle = (m.baseAngle || 0) + swing * (m.ampAngle || 0.45);
+        }
+
+        if (dt > 1e-6) {
+          ent.vx = (ent.x - prevX) / dt;
+          ent.vy = (ent.y - prevY) / dt;
+        }
+      };
+
+      if (levelState.obstacles) {
+        for (let i = 0; i < levelState.obstacles.length; i++) {
+          updateEntity(levelState.obstacles[i]);
+        }
+      }
+      if (levelState.hazards) {
+        for (let i = 0; i < levelState.hazards.length; i++) {
+          updateEntity(levelState.hazards[i]);
+        }
+      }
+      if (levelState.targets) {
+        for (let i = 0; i < levelState.targets.length; i++) {
+          const target = levelState.targets[i];
+          if (!target.destroyed) {
+            updateEntity(target);
+          }
+        }
+      }
+    }
+
+    step(rawDt, ball, levelState, callbacks = {}) {
+      const dt = Math.min(rawDt, 0.05);
+      if (dt <= 0) return;
+
+      if (!ball.inFlight) {
+        // Keep moving obstacles & hazards animated while player aims
+        this.updateDynamicEntities(dt, levelState);
+        return;
+      }
+
+      ball.flightTimer += dt;
+      if (ball.hazardCooldown > 0) {
+        ball.hazardCooldown = Math.max(0, ball.hazardCooldown - dt);
+      }
+
+      const speed = ball.getSpeed();
+      const maxDisp = Math.max(3, ball.radius * 0.25);
+      const needed = Math.ceil((speed * dt) / maxDisp);
+      const substeps = Math.max(this.config.BASE_SUBSTEPS, Math.min(24, needed));
+      const subDt = dt / substeps;
+
+      const gravity = levelState && levelState.gravity !== undefined ? levelState.gravity : this.config.GRAVITY;
+
+      for (let s = 0; s < substeps; s++) {
+        this.updateDynamicEntities(subDt, levelState);
+
+        // Apply dynamic force fields (e.g., magnetic/repulsor fields in Level 2)
+        if (levelState && levelState.hazards) {
+          for (let i = 0; i < levelState.hazards.length; i++) {
+            const hz = levelState.hazards[i];
+            if (hz.kind === "repulsor") {
+              const dx = ball.x - hz.x;
+              const dy = ball.y - hz.y;
+              const dist = Math.hypot(dx, dy);
+              const fieldR = hz.fieldRadius || 120;
+              if (dist > 4 && dist < fieldR) {
+                const falloff = 1 - dist / fieldR;
+                const forceMag = (hz.forceStrength || 1800) * falloff;
+                ball.applyForce((dx / dist) * forceMag, (dy / dist) * forceMag);
+              }
+            }
+          }
+        }
+
+        ball.integrateSubstep(subDt, gravity);
+
+        // 1. Arena chamber boundary collision
+        const wallHit = NB.Collision.resolveArenaBounds(
+          ball,
+          this.config.WORLD_WIDTH,
+          this.config.WORLD_HEIGHT,
+          this.config.WALL_PADDING
+        );
+        if (wallHit && wallHit.impactSpeed > 45 && callbacks.onCollision) {
+          callbacks.onCollision(wallHit, { material: "wall" });
+        }
+
+        // 2. Obstacles (circle & rect/OBB, static & moving)
+        if (levelState && levelState.obstacles) {
+          for (let i = 0; i < levelState.obstacles.length; i++) {
+            const obs = levelState.obstacles[i];
+            const manifold =
+              obs.shape === "circle"
+                ? NB.Collision.circleVsCircle(ball, obs)
+                : NB.Collision.circleVsRect(ball, obs);
+
+            if (manifold) {
+              const impact = NB.Collision.resolveObstacleCollision(ball, obs, manifold);
+              if (impact && impact.impactSpeed > 40 && callbacks.onCollision) {
+                callbacks.onCollision(impact, obs);
+              }
+            }
+          }
+        }
+
+        // 3. Dynamic Hazards (kinetic deflectors / plasma barriers)
+        if (levelState && levelState.hazards) {
+          for (let i = 0; i < levelState.hazards.length; i++) {
+            const hz = levelState.hazards[i];
+            const manifold =
+              hz.shape === "circle"
+                ? NB.Collision.circleVsCircle(ball, hz)
+                : NB.Collision.circleVsRect(ball, hz);
+
+            if (manifold) {
+              const impact = NB.Collision.resolveObstacleCollision(ball, hz, manifold);
+              // Apply strong kinetic disruption and energy loss
+              if (hz.disruptImpulse) {
+                ball.vx += manifold.nx * hz.disruptImpulse;
+                ball.vy += manifold.ny * hz.disruptImpulse;
+              }
+              if (hz.energyDrain) {
+                ball.vx *= hz.energyDrain;
+                ball.vy *= hz.energyDrain;
+              }
+              if (ball.hazardCooldown <= 0) {
+                ball.hazardCooldown = 0.5;
+                if (callbacks.onHazardHit) {
+                  callbacks.onHazardHit(hz, impact || manifold);
+                }
+              }
+            }
+          }
+        }
+
+        // 4. Resonance Targets (atomic single-hit registration)
+        if (levelState && levelState.targets) {
+          for (let i = 0; i < levelState.targets.length; i++) {
+            const target = levelState.targets[i];
+            if (target.destroyed || target.hitRegistered) continue;
+            const manifold = NB.Collision.circleVsCircle(ball, target);
+            if (manifold) {
+              target.hitRegistered = true;
+              target.destroyed = true;
+              // Slight momentum transfer / pass-through slowdown on shatter
+              ball.vx *= 0.88;
+              ball.vy *= 0.88;
+              if (callbacks.onTargetHit) {
+                callbacks.onTargetHit(target, manifold);
+              }
+            }
+          }
+        }
+      }
+
+      // 5. Rest & stuck-ball recovery checks
+      const endSpeed = ball.getSpeed();
+      if (endSpeed < this.config.REST_SPEED_THRESHOLD) {
+        ball.restTimer += dt;
+      } else {
+        ball.restTimer = 0;
+      }
+
+      const moved = Math.hypot(ball.x - ball.lastPos.x, ball.y - ball.lastPos.y);
+      if (moved < 2.2) {
+        ball.stuckTimer += dt;
+      } else {
+        ball.stuckTimer = 0;
+        ball.lastPos.x = ball.x;
+        ball.lastPos.y = ball.y;
+      }
+
+      if (ball.restTimer >= this.config.REST_TIME_REQUIRED) {
+        if (callbacks.onBallSettled) callbacks.onBallSettled("rest");
+      } else if (ball.stuckTimer >= 1.5) {
+        if (callbacks.onBallSettled) callbacks.onBallSettled("stuck");
+      } else if (ball.flightTimer >= this.config.MAX_FLIGHT_SECONDS) {
+        if (callbacks.onBallSettled) callbacks.onBallSettled("timeout");
+      }
+    }
+
+    /**
+     * Predict trajectory arc (including first static bounce) for aiming feedback.
+     */
+    predictTrajectory(startX, startY, vx, vy, levelState, maxSteps = 56) {
+      const simBall = new PhysicsBall(startX, startY, {
+        radius: 16,
+        mass: 2.0,
+        restitution: 0.84,
+        friction: 0.16,
+      });
+      simBall.vx = vx;
+      simBall.vy = vy;
+      simBall.inFlight = true;
+
+      const points = [{ x: startX, y: startY, bounce: false }];
+      const stepDt = 1 / 60;
+      const gravity = levelState && levelState.gravity !== undefined ? levelState.gravity : this.config.GRAVITY;
+      let bouncedOnce = false;
+
+      for (let i = 0; i < maxSteps; i++) {
+        const sub = 3;
+        const sdt = stepDt / sub;
+        let hitThisStep = false;
+
+        for (let s = 0; s < sub; s++) {
+          simBall.integrateSubstep(sdt, gravity);
+
+          const wallHit = NB.Collision.resolveArenaBounds(
+            simBall,
+            this.config.WORLD_WIDTH,
+            this.config.WORLD_HEIGHT,
+            this.config.WALL_PADDING
+          );
+          if (wallHit && wallHit.impactSpeed > 30) hitThisStep = true;
+
+          if (levelState && levelState.obstacles) {
+            for (let k = 0; k < levelState.obstacles.length; k++) {
+              const obs = levelState.obstacles[k];
+              if (obs.motion) continue; // Only predict deterministic static surfaces
+              const manifold =
+                obs.shape === "circle"
+                  ? NB.Collision.circleVsCircle(simBall, obs)
+                  : NB.Collision.circleVsRect(simBall, obs);
+              if (manifold) {
+                NB.Collision.resolveObstacleCollision(simBall, obs, manifold);
+                hitThisStep = true;
+              }
+            }
+          }
+        }
+
+        if (i % 2 === 0 || hitThisStep) {
+          points.push({ x: simBall.x, y: simBall.y, bounce: hitThisStep });
+        }
+
+        if (hitThisStep) {
+          if (bouncedOnce) break;
+          bouncedOnce = true;
+        }
+      }
+
+      return points;
+    }
+  }
+
   NB.Vec2 = Vec2;
   NB.PhysicsConfig = PhysicsConfig;
   NB.PhysicsBall = PhysicsBall;
+  NB.PhysicsWorld = PhysicsWorld;
 })(window);
