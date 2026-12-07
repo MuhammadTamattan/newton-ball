@@ -110,6 +110,152 @@
         contactY,
       };
     },
+
+    /**
+     * Resolve ball collision against a static or kinematic moving obstacle.
+     * Applies positional depenetration, momentum impulse with restitution,
+     * and tangential Coulomb surface friction.
+     * Returns impact metrics { impactSpeed, j, contactX, contactY, nx, ny } or null if separating.
+     */
+    resolveObstacleCollision(ball, obstacle, manifold) {
+      const { nx, ny, penetration, contactX, contactY } = manifold;
+
+      // 1. Positional correction (prevents sinking or getting stuck)
+      const slop = 0.05;
+      const corrPercent = 1.0;
+      if (penetration > slop) {
+        const corr = (penetration - slop) * corrPercent;
+        ball.x += nx * corr;
+        ball.y += ny * corr;
+      }
+
+      // 2. Relative velocity including moving obstacle's velocity
+      const obsVx = obstacle.vx || 0;
+      const obsVy = obstacle.vy || 0;
+      const rvx = ball.vx - obsVx;
+      const rvy = ball.vy - obsVy;
+
+      const velAlongNormal = rvx * nx + rvy * ny;
+
+      // Already separating
+      if (velAlongNormal > 0) {
+        return null;
+      }
+
+      // 3. Combined coefficient of restitution (suppress micro-bounce jitter at very low speeds)
+      const obsRestitution = obstacle.restitution !== undefined ? obstacle.restitution : 0.8;
+      let e = Math.min(ball.restitution, obsRestitution);
+      if (obstacle.restitutionOverride !== undefined) {
+        e = obstacle.restitutionOverride;
+      }
+      if (Math.abs(velAlongNormal) < 42) {
+        e = 0;
+      }
+
+      // 4. Impulse magnitude along normal (kinematic/static obstacle has infinite mass => invMass = 0)
+      const invMassSum = ball.invMass + (obstacle.invMass || 0);
+      let j = -(1 + e) * velAlongNormal / invMassSum;
+
+      // Extra kinetic boost for bumper pads if defined
+      if (obstacle.impulseBoost) {
+        j += obstacle.impulseBoost * ball.mass;
+      }
+
+      const impulseX = j * nx;
+      const impulseY = j * ny;
+
+      ball.vx += impulseX * ball.invMass;
+      ball.vy += impulseY * ball.invMass;
+
+      // 5. Tangential friction impulse (energy loss + spin coupling)
+      const tx = -ny;
+      const ty = nx;
+      const velAlongTangent = rvx * tx + rvy * ty;
+      const mu = obstacle.friction !== undefined ? obstacle.friction : ball.friction;
+
+      let jt = -velAlongTangent / invMassSum;
+      const maxFriction = j * mu;
+      jt = Math.max(-maxFriction, Math.min(maxFriction, jt));
+
+      ball.vx += jt * tx * ball.invMass;
+      ball.vy += jt * ty * ball.invMass;
+
+      // Update angular spin from tangential surface velocity
+      ball.angularVelocity = (velAlongTangent * 0.85) / Math.max(8, ball.radius);
+
+      const impactSpeed = Math.abs(velAlongNormal);
+      if (impactSpeed > 45) {
+        ball.bounceCount += 1;
+      }
+
+      return {
+        impactSpeed,
+        impulse: j,
+        nx,
+        ny,
+        contactX,
+        contactY,
+      };
+    },
+
+    /**
+     * Keep ball strictly inside the laboratory chamber walls.
+     * Returns collision info if a wall impact occurred, else null.
+     */
+    resolveArenaBounds(ball, width, height, padding) {
+      let hit = null;
+      const minX = padding + ball.radius;
+      const maxX = width - padding - ball.radius;
+      const minY = padding + ball.radius;
+      const maxY = height - padding - ball.radius;
+
+      const wallRestitution = 0.78;
+      const wallFriction = 0.14;
+
+      if (ball.x < minX) {
+        ball.x = minX;
+        if (ball.vx < 0) {
+          const speed = Math.abs(ball.vx);
+          ball.vx = -ball.vx * (speed < 35 ? 0 : wallRestitution);
+          ball.vy *= 1 - wallFriction * 0.25;
+          hit = { impactSpeed: speed, nx: 1, ny: 0, contactX: padding, contactY: ball.y, material: "wall" };
+        }
+      } else if (ball.x > maxX) {
+        ball.x = maxX;
+        if (ball.vx > 0) {
+          const speed = Math.abs(ball.vx);
+          ball.vx = -ball.vx * (speed < 35 ? 0 : wallRestitution);
+          ball.vy *= 1 - wallFriction * 0.25;
+          hit = { impactSpeed: speed, nx: -1, ny: 0, contactX: width - padding, contactY: ball.y, material: "wall" };
+        }
+      }
+
+      if (ball.y < minY) {
+        ball.y = minY;
+        if (ball.vy < 0) {
+          const speed = Math.abs(ball.vy);
+          ball.vy = -ball.vy * (speed < 35 ? 0 : wallRestitution);
+          ball.vx *= 1 - wallFriction * 0.25;
+          hit = { impactSpeed: speed, nx: 0, ny: 1, contactX: ball.x, contactY: padding, material: "wall" };
+        }
+      } else if (ball.y > maxY) {
+        ball.y = maxY;
+        if (ball.vy > 0) {
+          const speed = Math.abs(ball.vy);
+          ball.vy = -ball.vy * (speed < 35 ? 0 : wallRestitution);
+          // Floor rolling friction
+          ball.vx *= 1 - wallFriction * 0.45;
+          ball.angularVelocity = ball.vx / Math.max(8, ball.radius);
+          hit = { impactSpeed: speed, nx: 0, ny: -1, contactX: ball.x, contactY: height - padding, material: "wall" };
+        }
+      }
+
+      if (hit && hit.impactSpeed > 45) {
+        ball.bounceCount += 1;
+      }
+
+      return hit;
+    },
   };
 
   NB.Collision = Collision;
