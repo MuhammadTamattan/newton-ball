@@ -201,6 +201,11 @@
       if (levelState.hazards) {
         levelState.hazards.forEach((h) => drawTrack(h, "rgba(248, 113, 113, 0.25)"));
       }
+      if (levelState.targets) {
+        levelState.targets.forEach((t) => {
+          if (!t.destroyed) drawTrack(t, "rgba(251, 191, 36, 0.35)");
+        });
+      }
     }
 
     _drawLauncherPad(ctx, spawn, aimState, time) {
