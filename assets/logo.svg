@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <radialGradient id="orbGrad" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#e0f2fe" />
+      <stop offset="40%" stop-color="#38bdf8" />
+      <stop offset="85%" stop-color="#0369a1" />
+      <stop offset="100%" stop-color="#082f49" />
+    </radialGradient>
+    <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="50%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#fbbf24" />
+    </linearGradient>
+    <filter id="glow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="3" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Outer Laboratory Frame -->
+  <circle cx="64" cy="64" r="56" stroke="url(#ringGrad)" stroke-width="3" stroke-dasharray="18 8" opacity="0.85" />
+  <circle cx="64" cy="64" r="46" stroke="#38bdf8" stroke-width="1.5" opacity="0.35" />
+
+  <!-- Momentum Trajectory Arcs -->
+  <path d="M 24 88 Q 52 52 94 34" stroke="#34d399" stroke-width="2.5" stroke-dasharray="5 5" stroke-linecap="round" opacity="0.85" />
+  <path d="M 18 76 L 44 66" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" filter="url(#glow)" />
+  <path d="M 16 64 L 36 58" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" opacity="0.8" />
+
+  <!-- Kinetic Newton Ball -->
+  <circle cx="72" cy="56" r="24" fill="url(#orbGrad)" filter="url(#glow)" />
+  <ellipse cx="64" cy="47" rx="9" ry="5" transform="rotate(-25 64 47)" fill="#ffffff" opacity="0.55" />
+  <circle cx="72" cy="56" r="24" stroke="#bae6fd" stroke-width="1.5" opacity="0.7" />
+
+  <!-- Impact Target Node -->
+  <circle cx="100" cy="32" r="9" fill="#0f172a" stroke="#fbbf24" stroke-width="2.5" />
+  <circle cx="100" cy="32" r="4" fill="#fbbf24" />
+</svg>
