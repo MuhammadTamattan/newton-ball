@@ -32,6 +32,7 @@
 
       this._bindMenuEvents();
       this._bindSettingsEvents();
+      this._bindInGameEvents();
       this.syncSettingsToUI();
       this.renderLevelCards();
       this.refreshMenuBestScore();
@@ -267,6 +268,162 @@
         });
         container.appendChild(card);
       });
+    }
+
+    _bindInGameEvents() {
+      const click = () => {
+        if (NB.Audio) NB.Audio.playButton();
+      };
+
+      document.getElementById("btn-hud-mute")?.addEventListener("click", () => {
+        this.settings.muted = !this.settings.muted;
+        this.saveSettings();
+        this.updateMuteIcon();
+        this.handlers.onSettingsChanged?.(this.settings);
+        if (!this.settings.muted) click();
+      });
+
+      document.getElementById("btn-hud-restart")?.addEventListener("click", () => {
+        click();
+        this.handlers.onRestart?.();
+      });
+
+      document.getElementById("btn-hud-pause")?.addEventListener("click", () => {
+        click();
+        this.handlers.onTogglePause?.();
+      });
+
+      // Pause overlay
+      document.getElementById("btn-resume")?.addEventListener("click", () => {
+        click();
+        this.handlers.onTogglePause?.();
+      });
+      document.getElementById("btn-pause-restart")?.addEventListener("click", () => {
+        click();
+        this.handlers.onRestart?.();
+      });
+      document.getElementById("btn-pause-menu")?.addEventListener("click", () => {
+        click();
+        this.handlers.onExitToMenu?.();
+      });
+
+      // Level complete overlay
+      document.getElementById("btn-next-level")?.addEventListener("click", () => {
+        click();
+        this.handlers.onNextLevel?.();
+      });
+      document.getElementById("btn-lc-restart")?.addEventListener("click", () => {
+        click();
+        this.handlers.onRestart?.();
+      });
+      document.getElementById("btn-lc-menu")?.addEventListener("click", () => {
+        click();
+        this.handlers.onExitToMenu?.();
+      });
+
+      // Game complete overlay
+      document.getElementById("btn-gc-replay")?.addEventListener("click", () => {
+        click();
+        this.handlers.onStartGame?.(1);
+      });
+      document.getElementById("btn-gc-levels")?.addEventListener("click", () => {
+        click();
+        this.handlers.onExitToLevels?.();
+      });
+      document.getElementById("btn-gc-menu")?.addEventListener("click", () => {
+        click();
+        this.handlers.onExitToMenu?.();
+      });
+
+      // Game over overlay
+      document.getElementById("btn-go-retry")?.addEventListener("click", () => {
+        click();
+        this.handlers.onRestart?.();
+      });
+      document.getElementById("btn-go-levels")?.addEventListener("click", () => {
+        click();
+        this.handlers.onExitToLevels?.();
+      });
+      document.getElementById("btn-go-menu")?.addEventListener("click", () => {
+        click();
+        this.handlers.onExitToMenu?.();
+      });
+    }
+
+    hideAllOverlays() {
+      Object.values(this.overlays).forEach((el) => el?.classList.add("hidden"));
+    }
+
+    showOverlay(name, payload = {}) {
+      this.hideAllOverlays();
+      const el = this.overlays[name];
+      if (!el) return;
+      el.classList.remove("hidden");
+
+      if (name === "levelComplete") {
+        this._fillStatsGrid("lc-stats", payload.stats || []);
+      } else if (name === "gameComplete") {
+        this._fillStatsGrid("gc-stats", payload.stats || []);
+      } else if (name === "gameOver") {
+        const reasonEl = document.getElementById("go-reason");
+        if (reasonEl && payload.reason) reasonEl.textContent = payload.reason;
+        this._fillStatsGrid("go-stats", payload.stats || []);
+      }
+    }
+
+    _fillStatsGrid(containerId, items) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      container.innerHTML = items
+        .map(
+          (item) => `
+          <div class="result-stat-item">
+            <span>${item.label}</span>
+            <strong>${item.value}</strong>
+          </div>
+        `
+        )
+        .join("");
+    }
+
+    updateHUD({ levelLabel, score, best, timeLeft, remainingTargets, totalTargets, launchesUsed, maxLaunches }) {
+      const setText = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+      };
+
+      setText("hud-level", levelLabel);
+      setText("hud-score", score.toLocaleString());
+      setText("hud-best", best.toLocaleString());
+
+      const secs = Math.max(0, Math.ceil(timeLeft));
+      const mm = String(Math.floor(secs / 60)).padStart(2, "0");
+      const ss = String(secs % 60).padStart(2, "0");
+      const timerEl = document.getElementById("hud-timer");
+      if (timerEl) {
+        timerEl.textContent = `${mm}:${ss}`;
+        timerEl.classList.toggle("accent-red", secs <= 15);
+      }
+
+      setText("hud-targets", `${remainingTargets} / ${totalTargets}`);
+      setText("hud-launches", `${launchesUsed} / ${maxLaunches}`);
+    }
+
+    updateStepBanner(title, instruction, visible = true) {
+      const banner = document.getElementById("step-banner");
+      const badge = document.getElementById("step-badge");
+      const text = document.getElementById("step-text");
+      if (!banner) return;
+      banner.classList.toggle("hidden", !visible);
+      if (badge) badge.textContent = title;
+      if (text) text.textContent = instruction;
+    }
+
+    updateTelemetry(speed, momentum) {
+      const sEl = document.getElementById("tel-speed");
+      const pEl = document.getElementById("tel-momentum");
+      if (sEl) sEl.textContent = Math.round(speed).toString();
+      if (pEl) pEl.textContent = Math.round(momentum).toString();
     }
   }
 
