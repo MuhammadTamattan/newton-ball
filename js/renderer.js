@@ -520,7 +520,115 @@
     }
 
     _drawAimOverlay(ctx, ball, aimState, levelState) {
-      // Implemented in Commit 12
+      if (!aimState.hasAim || aimState.powerRatio < 0.04) return;
+
+      ctx.save();
+      const bx = ball.x;
+      const by = ball.y;
+      const p = aimState.powerRatio;
+
+      // Color shifts from emerald -> cyan -> amber -> red with launch power
+      const color =
+        p < 0.4 ? "#34d399" : p < 0.75 ? "#38bdf8" : p < 0.92 ? "#fbbf24" : "#f87171";
+
+      // 1. Predictive physics trajectory arc
+      if (aimState.showTrajectory && aimState.trajectory && aimState.trajectory.length > 1) {
+        const pts = aimState.trajectory;
+        for (let i = 1; i < pts.length; i++) {
+          const pt = pts[i];
+          const fade = Math.max(0.12, 1 - i / pts.length);
+
+          if (pt.bounce) {
+            ctx.strokeStyle = "#fbbf24";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 7, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = color;
+          ctx.globalAlpha = fade * 0.85;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 2.2 + fade * 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // 2. Pull-back tension line (if dragging in slingshot mode) or forward vector
+      if (aimState.isDragging && aimState.mode === "slingshot" && aimState.dragX !== undefined) {
+        ctx.strokeStyle = "rgba(251, 191, 36, 0.7)";
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(aimState.dragX, aimState.dragY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = "rgba(251, 191, 36, 0.85)";
+        ctx.beginPath();
+        ctx.arc(aimState.dragX, aimState.dragY, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 3. Forward launch direction arrow
+      const arrowLen = 36 + p * 68;
+      const tipX = bx + aimState.dirX * arrowLen;
+      const tipY = by + aimState.dirY * arrowLen;
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(bx + aimState.dirX * (ball.radius + 4), by + aimState.dirY * (ball.radius + 4));
+      ctx.lineTo(tipX, tipY);
+      ctx.stroke();
+
+      // Arrowhead
+      const angle = Math.atan2(aimState.dirY, aimState.dirX);
+      const headLen = 10;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(tipX, tipY);
+      ctx.lineTo(tipX - headLen * Math.cos(angle - 0.45), tipY - headLen * Math.sin(angle - 0.45));
+      ctx.lineTo(tipX - headLen * Math.cos(angle + 0.45), tipY - headLen * Math.sin(angle + 0.45));
+      ctx.closePath();
+      ctx.fill();
+
+      // 4. Radial power gauge around launcher
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(bx, by, 38, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(bx, by, 38, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * p);
+      ctx.stroke();
+
+      // 5. Compact vector telemetry label
+      const deg = Math.round((-angle * 180) / Math.PI);
+      const pct = Math.round(p * 100);
+      const label = `${pct}%  |  ${deg}°`;
+      const lx = Math.max(80, Math.min(this.width - 80, bx));
+      const ly = Math.max(46, by - 54);
+
+      ctx.fillStyle = "rgba(8, 14, 28, 0.85)";
+      this._roundRect(ctx, lx - 56, ly - 15, 112, 22, 6);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.4)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = "#eaf3ff";
+      ctx.font = '700 12px "Cascadia Code", Consolas, monospace';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, lx, ly - 4);
+
+      ctx.restore();
     }
 
     _roundRect(ctx, x, y, w, h, r) {
